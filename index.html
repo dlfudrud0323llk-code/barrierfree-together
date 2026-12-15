@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0d3d8f">
+<title>배프와 함께갈지도</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="배프와 함께갈지도">
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<style>
+
+  :root {
+    --blue:#0d3d8f; --blue-light:#e6f1fb; --blue-mid:#378add;
+    --green:#0f6e56; --green-light:#e1f5ee;
+    --amber:#ef9f27; --amber-light:#faeeda;
+    --purple-light:#eeedfe; --purple:#534ab7;
+    --red:#a32d2d; --red-light:#fcebeb;
+    --gray0:#f8f8f6; --gray1:#f1efe8; --gray2:#d3d1c7; --gray3:#888780;
+    --text:#1a1a18; --text2:#5f5e5a; --text3:#888780; --border:rgba(0,0,0,0.1);
+    --radius:14px; --radius-sm:9px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+  body{font-family:'Noto Sans KR',sans-serif;background:var(--gray0);color:var(--text);max-width:430px;margin:0 auto;min-height:100vh;}
+
+  .hdr{background:var(--blue);padding:12px 16px 14px;position:sticky;top:0;z-index:900;}
+  .hdr-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+  .logo-img{height:26px;object-fit:contain;filter:brightness(10);opacity:.92;}
+  .app-name{font-size:14px;font-weight:700;color:#fff;letter-spacing:-.3px;}
+  .app-sub{font-size:10px;color:rgba(255,255,255,.65);margin-top:1px;text-align:right;}
+  .search-bar{background:rgba(255,255,255,.15);border-radius:20px;padding:8px 14px;display:flex;align-items:center;gap:8px;color:rgba(255,255,255,.75);font-size:13px;cursor:text;}
+
+  .tabs{background:#fff;display:flex;border-bottom:1px solid var(--border);position:sticky;top:88px;z-index:800;}
+  .tab{flex:1;padding:11px 4px 9px;text-align:center;font-size:11px;color:var(--text3);cursor:pointer;border-bottom:2px solid transparent;display:flex;flex-direction:column;align-items:center;gap:3px;}
+  .tab svg{width:18px;height:18px;}
+  .tab.on{color:var(--blue);border-bottom-color:var(--blue);font-weight:700;}
+
+  .scr{display:none;padding-bottom:80px;}
+  .scr.on{display:block;}
+
+  #map{height:260px;width:100%;}
+  .filter-scroll{padding:10px 14px;display:flex;gap:7px;overflow-x:auto;background:#fff;border-bottom:1px solid var(--border);}
+  .filter-scroll::-webkit-scrollbar{display:none;}
+  .chip{flex-shrink:0;font-size:11px;padding:5px 12px;border-radius:20px;border:1px solid var(--border);background:#fff;color:var(--text2);cursor:pointer;font-family:'Noto Sans KR',sans-serif;font-weight:500;display:flex;align-items:center;gap:5px;transition:all .15s;}
+  .chip.on{background:var(--blue-light);color:var(--blue);border-color:var(--blue-mid);font-weight:700;}
+
+  .place-list{padding:12px 14px;}
+  .pcard{background:#fff;border-radius:var(--radius);border:1px solid var(--border);padding:13px;margin-bottom:10px;display:flex;gap:11px;cursor:pointer;transition:transform .1s;}
+  .pcard:active{transform:scale(.98);}
+  .pthumb{width:54px;height:54px;border-radius:10px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:24px;}
+  .pi{flex:1;min-width:0;}
+  .pname{font-size:13px;font-weight:700;color:var(--text);}
+  .paddr{font-size:11px;color:var(--text3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .badges{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;}
+  .badge{font-size:10px;padding:2px 7px;border-radius:7px;font-weight:500;}
+  .b-wc{background:var(--blue-light);color:#0c447c;}
+  .b-el{background:var(--green-light);color:var(--green);}
+  .b-bf{background:var(--purple-light);color:var(--purple);}
+  .b-pt{background:var(--amber-light);color:#633806;}
+  .b-no{background:var(--red-light);color:var(--red);}
+  .srow{display:flex;align-items:center;gap:4px;margin-top:5px;}
+  .stars{color:var(--amber);font-size:11px;}
+  .scnt{font-size:10px;color:var(--text3);}
+  .reg-tag{font-size:10px;padding:2px 7px;border-radius:7px;background:var(--blue-light);color:var(--blue);font-weight:700;margin-left:auto;flex-shrink:0;}
+
+  /* 상세 오버레이 */
+  .detail-overlay{display:none;position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.45);align-items:flex-end;}
+  .detail-overlay.show{display:flex;}
+  .detail-sheet{background:#fff;border-radius:20px 20px 0 0;width:100%;max-width:430px;margin:0 auto;padding:0 0 32px;max-height:88vh;overflow-y:auto;}
+  .sheet-handle{width:36px;height:4px;background:var(--gray2);border-radius:2px;margin:12px auto 16px;}
+  .sheet-hero{padding:0 16px 14px;}
+  .sheet-emoji{font-size:40px;margin-bottom:8px;display:block;}
+  .sheet-name{font-size:18px;font-weight:700;color:var(--text);}
+  .sheet-addr{font-size:12px;color:var(--text3);margin-top:3px;}
+  .sheet-rating{display:flex;align-items:center;gap:6px;margin-top:8px;}
+  .score-badge{background:var(--blue);color:#fff;font-size:11px;font-weight:700;padding:3px 9px;border-radius:8px;}
+  .sheet-section{padding:14px 16px;border-top:1px solid var(--border);}
+  .sheet-section-title{font-size:12px;font-weight:700;color:var(--text2);margin-bottom:10px;}
+  .facility-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+  .fac-card{background:var(--gray0);border-radius:var(--radius-sm);padding:10px;display:flex;align-items:flex-start;gap:8px;}
+  .fac-icon{width:30px;height:30px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;}
+  .fac-title{font-size:11px;font-weight:700;color:var(--text);}
+  .fac-desc{font-size:10px;color:var(--text3);margin-top:1px;line-height:1.4;}
+  .caution{background:var(--amber-light);border-radius:var(--radius-sm);padding:10px 12px;font-size:11px;color:#633806;line-height:1.6;margin-top:10px;}
+  .good-point{background:var(--green-light);border-radius:var(--radius-sm);padding:10px 12px;font-size:11px;color:#0a4a38;line-height:1.6;margin-top:8px;}
+  .sheet-btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:14px 16px 0;}
+  .sheet-btn{padding:11px;border-radius:var(--radius-sm);font-size:12px;font-weight:700;text-align:center;cursor:pointer;border:none;font-family:'Noto Sans KR',sans-serif;}
+  .btn-blue{background:var(--blue);color:#fff;}
+  .btn-outline{background:#fff;color:var(--blue);border:1.5px solid var(--blue)!important;}
+  .close-btn{position:absolute;top:14px;right:16px;width:30px;height:30px;background:var(--gray1);border-radius:50%;border:none;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--text2);font-family:'Noto Sans KR',sans-serif;}
+
+  /* 방송 */
+  .now-playing{background:var(--blue);margin:14px 14px 0;border-radius:var(--radius);padding:14px 16px;}
+  .np-label{font-size:9px;color:rgba(255,255,255,.55);font-weight:700;letter-spacing:1px;margin-bottom:5px;}
+  .np-title{font-size:13px;font-weight:700;color:#fff;margin-bottom:4px;}
+  .np-place{font-size:10px;color:rgba(255,255,255,.6);margin-bottom:10px;}
+  .prog{height:3px;background:rgba(255,255,255,.2);border-radius:2px;cursor:pointer;}
+  .prog-fill{height:100%;background:#fff;border-radius:2px;transition:width .5s linear;}
+  .np-times{display:flex;justify-content:space-between;margin-top:4px;}
+  .np-t{font-size:10px;color:rgba(255,255,255,.5);}
+  .np-ctrl{display:flex;align-items:center;justify-content:center;gap:20px;margin-top:12px;}
+  .np-ctrl button{background:none;border:none;color:#fff;cursor:pointer;padding:4px;display:flex;align-items:center;}
+  .np-ctrl .play-btn{width:42px;height:42px;background:rgba(255,255,255,.2);border-radius:50%;justify-content:center;}
+  .radio-section{padding:14px 14px 0;}
+  .radio-section-title{font-size:13px;font-weight:700;color:var(--text);margin-bottom:10px;}
+  .rcard{background:#fff;border-radius:var(--radius);border:1px solid var(--border);padding:12px;margin-bottom:9px;display:flex;align-items:center;gap:10px;cursor:pointer;transition:transform .1s;}
+  .rcard:active{transform:scale(.98);}
+  .rcard.playing{border-color:var(--blue-mid);background:var(--blue-light);}
+  .rthumb{width:42px;height:42px;background:var(--blue);border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .ri{flex:1;min-width:0;}
+  .rtitle{font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .rdesc{font-size:10px;color:var(--text3);margin-top:2px;}
+  .rplay-btn{width:32px;height:32px;background:var(--blue-light);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;border:none;cursor:pointer;}
+  .upload-guide{margin:14px 14px 0;background:var(--green-light);border-radius:var(--radius);padding:14px 16px;border:1px solid #9fe1cb;}
+  .ug-title{font-size:12px;font-weight:700;color:var(--green);margin-bottom:6px;}
+  .ug-text{font-size:11px;color:#085041;line-height:1.7;}
+
+  /* 리뷰 */
+  .rv-stat{background:var(--gray1);padding:16px 14px;display:flex;align-items:center;gap:14px;}
+  .rv-big{font-size:36px;font-weight:700;color:var(--text);line-height:1;}
+  .rv-stars-lg{color:var(--amber);font-size:16px;margin-top:4px;}
+  .rv-cnt{font-size:11px;color:var(--text3);margin-top:3px;}
+  .bar-row{display:flex;align-items:center;gap:7px;margin-bottom:4px;}
+  .bar-lbl{font-size:10px;color:var(--text3);width:20px;text-align:right;}
+  .bar-bg{flex:1;height:5px;background:var(--gray2);border-radius:3px;}
+  .bar-fill{height:100%;background:var(--amber);border-radius:3px;}
+  .bar-pct{font-size:10px;color:var(--text3);width:24px;}
+  .rv-form{margin:12px 14px;background:var(--blue-light);border-radius:var(--radius);padding:14px;border:1px solid #b5d4f4;}
+  .rv-form-title{font-size:13px;font-weight:700;color:var(--blue);margin-bottom:12px;}
+  .form-label{font-size:11px;color:var(--text2);margin-bottom:5px;display:block;font-weight:500;}
+  .form-sel{width:100%;padding:9px 11px;border-radius:var(--radius-sm);border:1px solid #b5d4f4;background:#fff;color:var(--text);font-family:'Noto Sans KR',sans-serif;font-size:12px;margin-bottom:11px;}
+  .star-select{display:flex;gap:7px;margin-bottom:11px;}
+  .star-select span{font-size:26px;cursor:pointer;color:var(--gray2);transition:color .1s;}
+  .star-select span.on{color:var(--amber);}
+  .form-textarea{width:100%;padding:9px 11px;border-radius:var(--radius-sm);border:1px solid #b5d4f4;background:#fff;color:var(--text);font-family:'Noto Sans KR',sans-serif;font-size:12px;resize:none;line-height:1.65;}
+  .form-name{width:100%;padding:9px 11px;border-radius:var(--radius-sm);border:1px solid #b5d4f4;background:#fff;color:var(--text);font-family:'Noto Sans KR',sans-serif;font-size:12px;margin-bottom:8px;}
+  .submit-btn{width:100%;padding:11px;background:var(--blue);color:#fff;border:none;border-radius:var(--radius-sm);font-size:13px;font-weight:700;font-family:'Noto Sans KR',sans-serif;cursor:pointer;margin-top:9px;}
+  .rv-list{padding:0 14px 12px;}
+  .rv-list-title{font-size:13px;font-weight:700;color:var(--text);margin:12px 0 8px;}
+  .rvcard{background:#fff;border-radius:var(--radius);border:1px solid var(--border);padding:12px 13px;margin-bottom:9px;}
+  .rv-hdr{display:flex;align-items:center;gap:8px;margin-bottom:7px;}
+  .rv-av{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0;}
+  .rv-nm{font-size:12px;font-weight:700;color:var(--text);}
+  .rv-dt{font-size:10px;color:var(--text3);}
+  .rv-s{color:var(--amber);font-size:11px;margin-left:auto;}
+  .rv-spot{font-size:10px;color:var(--text3);margin-bottom:4px;}
+  .rv-txt{font-size:12px;color:var(--text2);line-height:1.65;}
+
+  .bottom-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;background:#fff;border-top:1px solid var(--border);display:flex;z-index:850;padding-bottom:env(safe-area-inset-bottom);}
+  .nav-item{flex:1;padding:8px 4px 10px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;color:var(--text3);cursor:pointer;border:none;background:none;font-family:'Noto Sans KR',sans-serif;}
+  .nav-item svg{width:22px;height:22px;}
+  .nav-item.on{color:var(--blue);font-weight:700;}
+
+*{font-family:'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',system-ui,sans-serif!important}
+.hdr{padding-top:calc(12px + env(safe-area-inset-top))}
+.search-bar input{flex:1;background:none;border:0;outline:0;color:#fff;font-size:13px;min-width:0}
+.search-bar input::placeholder{color:rgba(255,255,255,.75)}
+.sc{font-size:10px;font-weight:700;padding:2px 8px;border-radius:7px;color:#fff;display:inline-block}
+.lg{display:flex;gap:12px;padding:8px 14px;font-size:10px;color:var(--text3);background:#fff;flex-wrap:wrap;border-bottom:1px solid var(--border)}
+.lg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
+.pin{width:22px;height:22px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.sheet-btns{display:flex;flex-wrap:wrap}
+a.sheet-btn{display:block;text-decoration:none;flex:1 1 40%}
+.btn-yt{background:#c4302b;color:#fff}
+.ch-btn{display:block;margin:14px;padding:14px;background:#c4302b;color:#fff;border-radius:14px;text-align:center;font-weight:700;text-decoration:none;font-size:13px}
+.ch-btn small{display:block;font-weight:400;opacity:.85;margin-top:3px;font-size:11px}
+.sub-title{font-size:12px;font-weight:700;color:var(--text2);margin:14px 0 8px}
+.info-box{margin:14px;background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px 16px;font-size:12px;line-height:1.8;color:var(--text2)}
+.info-box b{color:var(--text)}
+.bottom-nav{padding-bottom:env(safe-area-inset-bottom)}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <div class="hdr-top">
+    <span style="color:#fff;font-size:13px;font-weight:700;opacity:.9">TBN 경북교통방송</span>
+    <div style="text-align:right"><div class="app-name">배프와 함께갈지도</div><div class="app-sub">경북 무장애 여행 가이드</div></div>
+  </div>
+  <div class="search-bar">
+    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <input id="q" type="search" placeholder="여행지 검색 (예: 철길숲, 경주, 박물관)" autocomplete="off">
+  </div>
+</div>
+
+<div class="scr on" id="scr-map">
+  <div id="map"></div>
+  <div class="lg"><span><i style="background:#0f6e56"></i>9점 이상</span><span><i style="background:#0d3d8f"></i>7~8.9점</span><span><i style="background:#ef9f27"></i>7점 미만</span><span><i style="background:#888780"></i>미채점</span><span id="cnt" style="margin-left:auto"></span></div>
+  <div class="filter-scroll" id="chips-map"></div>
+  <div class="place-list" id="map-list"></div>
+</div>
+
+<div class="scr" id="scr-list">
+  <div class="filter-scroll" id="chips-list"></div>
+  <div class="place-list" id="list-list"></div>
+</div>
+
+<div class="scr" id="scr-radio">
+  <a class="ch-btn" href="https://www.youtube.com/channel/UCcFD24EEoKgq2oibz6-4kSw" target="_blank" rel="noopener">▶ 경북교통방송 유튜브 채널 바로가기<small>한국도로교통공단 tbn 경북교통방송 · 보이는 라디오 다시보기</small></a>
+  <div class="radio-section"><div class="radio-section-title" id="radio-title"></div><div id="radio-list"></div></div>
+</div>
+
+<div class="scr" id="scr-info">
+  <div class="info-box"><b>배프와 함께갈지도</b><br>휠체어를 타고 우리 지역을 누비는 최정수 배프 리포터가 직접 체험한 무장애 여행 정보입니다. 배프(배리어프리) 점수는 10점 만점이에요.</div>
+  <div class="info-box"><b>이용 전에 알아두세요</b><br>• 시설 정보는 방송 당시 취재 내용이며, 운영·시설 상태는 바뀔 수 있어요. 방문 전 확인을 권장합니다.<br>• 방송에서 확인하지 못한 항목은 &#39;없다&#39;는 뜻이 아니라 &#39;확인 못함&#39;입니다.<br>• 지도의 핀은 대략적인 위치입니다. 상세 화면의 &#39;지도앱에서 찾기&#39;로 정확한 위치를 확인하세요.<br>• 일부 방송일은 편성 요일을 바탕으로 추정한 날짜입니다.</div>
+  <div class="info-box"><b>홈 화면에 설치하기</b><br>• 안드로이드(크롬): 메뉴(⋮) → &#39;홈 화면에 추가&#39; 또는 &#39;앱 설치&#39;<br>• 아이폰(사파리): 공유 버튼 → &#39;홈 화면에 추가&#39;</div>
+  <div class="info-box"><b>지도 출처</b><br>© OpenStreetMap contributors · Leaflet</div>
+</div>
+
+<div class="detail-overlay" id="ov" onclick="BAEP.bg(event)">
+  <div class="detail-sheet">
+    <div style="position:relative">
+      <button class="close-btn" onclick="BAEP.close()" aria-label="닫기">✕</button>
+      <div class="sheet-handle"></div>
+      <div class="sheet-hero">
+        <span class="sheet-emoji" id="d-emoji"></span>
+        <div class="sheet-name" id="d-name"></div>
+        <div class="sheet-addr" id="d-addr"></div>
+        <div class="sheet-rating"><span class="sc" id="d-score"></span><span class="scnt" id="d-date"></span></div>
+        <div class="badges" id="d-tags"></div>
+      </div>
+      <div class="sheet-section" id="s-msg"><div class="sheet-section-title">리포터 한마디</div><div id="d-msg" style="font-size:13px;line-height:1.7;font-weight:500"></div></div>
+      <div class="sheet-section" id="s-good"><div class="sheet-section-title">좋았던 점</div><div class="good-point" id="d-good" style="margin-top:0"></div></div>
+      <div class="sheet-section" id="s-caution"><div class="sheet-section-title">아쉬운 점·주의</div><div class="caution" id="d-caution" style="margin-top:0"></div></div>
+      <div class="sheet-section" id="s-tips"><div class="sheet-section-title">방문 팁</div><div id="d-tips" style="font-size:12px;color:var(--text2);line-height:1.9"></div></div>
+      <div class="sheet-btns" id="d-btns"></div>
+    </div>
+  </div>
+</div>
+
+<div class="bottom-nav">
+  <button class="nav-item on" id="nav-map" onclick="BAEP.tab('map')"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>지도</button>
+  <button class="nav-item" id="nav-list" onclick="BAEP.tab('list')"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>목록</button>
+  <button class="nav-item" id="nav-radio" onclick="BAEP.tab('radio')"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>방송</button>
+  <button class="nav-item" id="nav-info" onclick="BAEP.tab('info')"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>안내</button>
+</div>
+
+<script src="leaflet/leaflet.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
